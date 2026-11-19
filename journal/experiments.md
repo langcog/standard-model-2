@@ -2951,10 +2951,19 @@ max r̂ 1.024.
 - **So the narrow input→efficiency interval in Fig. 4 is the λ = 1 assumption.** With σ_r 0.35
   and σ_ξ ≈ 2, input explains ~3% of efficiency variance at most; 413 children can't see the slope.
 - **Not a trade-off with acceleration:** corr(λ_d, γ_in) = −0.20. Freeing λ_d leaves σ_r, δ, σ_ζ,
-  proc→eff unchanged and slightly strengthens input→accel (CI now clears 0).
-- **External rulers are needed to pin λ.** The free estimate is consistent with the
-  LENA–vocabulary meta-analytic ruler (1.16 [0.81, 1.69]) and the SEEDLingS within-child lagged
-  noun-exposure ruler (0.57 [0.51, 0.63]); it can't discriminate between them.
+  proc→eff unchanged. Input→accel moves from 0.72 to 0.83 and its CI now clears 0, but γ_in mixes
+  poorly in every fit of this model (see below), so that shift is not a result.
+- **But the data do rule out λ_d ≈ κ.** The interesting alternative to λ = 1 is λ ≈ κ ≈ 11 (ability
+  tracks cumulative *tokens*, r·t, rather than age). The posterior SD (0.44) is far below the prior
+  SD (2), so the likelihood dominates; removing the prior gives roughly 0.32 ± 0.45, and λ = 11 is
+  more than 20 SD away under that (rough, tail) normal approximation. Between children, a log-unit of
+  extra input buys about one logit or less, not ~11: acceleration is indexed by age, not by tokens
+  heard. Same bound from the fitted σ's: λ ≤ σ_a/σ_r (GK `standard-model/other_investigations.md`).
+- **External rulers are needed to pin λ.** The free estimate is consistent with the SEEDLingS
+  between-child LENA ruler (λ_c from GK's `comp_prod` model on SEEDLingS, mean 1.16 [0.81, 1.69];
+  `standard-model/models/comp_prod/`) and the SEEDLingS within-child lagged noun-exposure ruler
+  (0.57 [0.51, 0.63]); it can't discriminate between them. The two rulers do not overlap with each other.
+  *(Corrected 2026-11-18: this entry first called the LENA ruler "meta-analytic"; it is a SEEDLingS fit.)*
 
 **Ruler prior (2026-10-27).** Same fit with the LENA ruler as the prior, λ_d ~ N(1.16, 0.22)
 (normal approximation to 1.16 [0.81, 1.69]). Posterior **λ_d = 0.99 [0.58, 1.37]** (r̂ 1.001,
@@ -2963,8 +2972,41 @@ estimate (≈ 1.00 ± 0.20), as expected when the CDI data add little. Input→e
 (vs 0.35 [0.31, 0.39] pinned: same centre, ~3.5× wider); input share of ξ var 3.0% [1.0, 5.7];
 input→accel 0.68 [−0.06, 1.44]; δ 10.29, σ_ζ 4.30, proc→eff −0.75 unchanged. 0 divergences.
 γ_in mixes slowly as in every fit of this model (ess 69, r̂ 1.095 here; 97 / 1.017 pinned).
-**For the paper:** λ = 1 is well supported, but Fig. 4's input→efficiency interval should be
-the ruler-prior one, [0.20, 0.48], not the pinned [0.31, 0.39].
+
+**Re-read (2026-11-18): the ruler-prior fit counts SEEDLingS twice.** The LENA ruler was estimated
+on SEEDLingS, and SEEDLingS children (LENA input + CDI) are in this bundle
+(`prepare_joint_io_proc_bundle_mm.R` adds BabyView + SEEDLingS as studies 5–6). About 80% of the
+posterior precision on λ_d comes from the prior (prior precision ≈ 21 vs likelihood ≈ 5), so the
+[0.58, 1.37] interval is too narrow by an unknown amount. The ruler is also λ_c from a different
+model (`comp_prod`, 142 items, comprehension and production), so its scale may not carry over
+exactly to this production-only Rasch model.
+
+**Conclusions (revised 2026-11-18; replaces "λ = 1 is well supported").**
+1. **The CDI data don't pin λ_d in the 0–1.2 range and lean below 1** (P(λ_d < 1) = 0.93). λ = 1
+   is *consistent with* the data, not supported by them; the ruler-prior posterior near 1 is
+   mostly the prior.
+2. **The data do rule out λ_d ≈ κ.** This is the strongest thing these fits show: between
+   children, input acts on ability at roughly the pure-accumulator rate, not at the age rate.
+   This bears on Frank (2026)'s "returns on linguistic experience" framing: κ multiplies log
+   *age*, and these fits say extra tokens at a given age are not what carries the acceleration.
+3. **Fig. 4's input→efficiency interval is set by the assumption.** Pinned [0.31, 0.39]; data
+   alone 0.13 [−0.18, 0.42]. Don't swap in the ruler-prior [0.20, 0.48] as it stands (double
+   counting). Either (a) refit with a ruler estimated without SEEDLingS, or refit the ruler prior
+   with SEEDLingS dropped from this bundle, or (b) report λ = 1 as an assumption, with the free
+   interval beside it.
+4. **Fig. 5 depends on λ = 1 too.** Its agreement with the 4–7% meta-analytic range is computed
+   at λ = 1; with λ free the input share is 1.0% [0.0, 4.5]. So "this consistency supports the
+   model" is assumption-driven (and Fig. 5 compares a latent share with an observed r²; see GK
+   `standard-model/models/meta_r2/`).
+5. **Input→acceleration (γ_in) doesn't meet the convergence bar** that Frank (2026) uses
+   (R̂ < 1.01, bulk ESS > 400): ess 69 / r̂ 1.095 (ruler), 97 / 1.017 (pinned). The draft's
+   "input predicts acceleration" rests on this parameter; it needs a longer or reparameterized
+   run before it is reported.
+6. Scope note: `log_r_dev` is centred within study, so λ_d is a within-study, between-child
+   slope; differences in mean input between studies never enter ξ.
+
+**Next:** (i) ruler-prior refit without SEEDLingS in the bundle (or a non-SEEDLingS ruler);
+(ii) longer chains or a non-centred γ_in for the input→accel claim.
 
 ## 🟢 47. CLASSIC chunking vs word difficulty δ_j — exploratory, not in the paper (2026-11-03/04)
 
