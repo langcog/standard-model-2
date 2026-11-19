@@ -13,13 +13,21 @@
 ##   lena_split  lambda_d ~ N(1.16, 0.22) for non-SEEDLingS children; SEEDLingS gets its own
 ##               lambda_s ~ N(1, 2), so the ruler and the SEEDLingS input-vocab slope don't meet
 ## Env: CHAINS (4), THREADS (3, per chain), ITER (2000; warmup = ITER/2), SEED (1)
-## Out: fits/free_lambda_marg/fit_<mode>.rds (gitignored), fits/summaries/free_lambda_marg_<mode>.csv
+##      MODEL  marg (default; non-centred child traits, journal 48) | cent (centred xi/kappa and
+##             rt0 integrated out for no-LWL children: ..._free_lambda_cent.stan, journal 49)
+##      SAVE_LATENT=1 also keeps xi, kappa, rt0 (and marg's raw child effects) for diagnostics
+## Out: fits/free_lambda_marg/fit_<mode><tag>.rds (gitignored), fits/summaries/free_lambda_marg_<mode><tag>.csv
+##      tag = "" for MODEL=marg, "_cent" for MODEL=cent; "_latent" appended with SAVE_LATENT=1
 suppressPackageStartupMessages({ library(rstan) })
 rstan_options(auto_write = TRUE)
 
 mode <- commandArgs(trailingOnly = TRUE)[1]
 if (is.na(mode)) mode <- "free"
 stopifnot(mode %in% c("free", "fixed", "lena", "lena_split"))
+model  <- Sys.getenv("MODEL", "marg")
+stopifnot(model %in% c("marg", "cent"))
+latent <- Sys.getenv("SAVE_LATENT", "0") == "1"
+tag    <- paste0(if (model == "cent") "_cent" else "", if (latent) "_latent" else "")
 
 b  <- readRDS("fits/joint_io_proc_english_count_subset_data.rds")
 sd <- b$stan_data
@@ -48,19 +56,24 @@ seed    <- as.integer(Sys.getenv("SEED", "1"))
 sd$grainsize <- max(1L, as.integer(floor(sd$N / (2 * threads))))
 rstan_options(threads_per_chain = threads)
 I_m <- length(unique(sd$rec_to_child))
+cat(sprintf("model=%s tag='%s'\n", model, tag))
 cat(sprintf("mode=%s I=%d (measured input %d, integrated out %d) N=%d split_study=%d; %d chains x %d threads, iter %d\n",
             mode, sd$I, I_m, sd$I - I_m, sd$N, sd$lambda_split_study, chains, threads, iter))
 
-mod  <- stan_model("model/stan/log_irt_long_proc_bilingual_free_lambda_marg.stan")
+mod  <- stan_model(sprintf("model/stan/log_irt_long_proc_bilingual_free_lambda_%s.stan", model))
 init <- function() list(tau_s = rep(6.84, sd$S), psi = -0.35, delta = 7,
                         sigma_alpha = 1, sigma_zeta = 1, sigma_rt0 = 0.143, sigma_lwl = 0.24,
                         mu_c = rep(8, sd$C), tau_c = rep(1, sd$C),
                         gamma_in = 0, beta_xi = 0, beta_k0 = 0, lambda_d = 1, lambda_s = 1,
-                        sigma_r = 0.44, mu_r_s = sd$mu_r_s_prior_mean, sigma_meas = rep(0.3, sd$n_instr))
+                        sigma_r = 0.44, mu_r_s = sd$mu_r_s_prior_mean, sigma_meas = rep(0.3, sd$n_instr),
+                        xi_raw = sd$mu_r + rnorm(sd$I, 0, 0.5), kappa_raw = 8 + rnorm(sd$I, 0, 0.5))  # cent only
 pars <- c("lambda_d", "eff_input_xi", "lambda_s", "eff_input_xi_s", "gamma_in", "eff_input_k",
           "beta_xi", "eff_proc_xi", "beta_k0", "eff_proc_k", "delta", "sigma_r", "sigma_alpha",
           "sigma_zeta", "sigma_rt0", "sigma_xi", "share_input_xi", "share_proc_xi", "share_resid_xi",
           "sigma_meas")
+summ_pars <- pars
+if (latent) pars <- c(pars, "xi", "kappa", "rt0",
+                      if (model == "marg") c("zeta_raw", "log_alpha_raw", "z_rt0") else "z_rt0")
 t0  <- Sys.time()
 fit <- sampling(mod, data = sd, chains = chains, cores = chains, iter = iter, warmup = iter / 2,
                 seed = seed, refresh = 50, init = init, pars = pars,
@@ -68,8 +81,8 @@ fit <- sampling(mod, data = sd, chains = chains, cores = chains, iter = iter, wa
 cat(sprintf("wall time %.2f h\n", as.numeric(difftime(Sys.time(), t0, units = "hours"))))
 
 dir.create("fits/free_lambda_marg", showWarnings = FALSE)
-saveRDS(fit, sprintf("fits/free_lambda_marg/fit_%s.rds", mode))
-summ <- summary(fit, pars = pars)$summary
+saveRDS(fit, sprintf("fits/free_lambda_marg/fit_%s%s.rds", mode, tag))
+summ <- summary(fit, pars = summ_pars)$summary
 print(round(summ[, c("mean", "2.5%", "50%", "97.5%", "n_eff", "Rhat")], 3))
-write.csv(summ, sprintf("fits/summaries/free_lambda_marg_%s.csv", mode))
+write.csv(summ, sprintf("fits/summaries/free_lambda_marg_%s%s.csv", mode, tag))
 check_hmc_diagnostics(fit)
