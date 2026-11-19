@@ -3006,7 +3006,7 @@ exactly to this production-only Rasch model.
    slope; differences in mean input between studies never enter ξ.
 
 **Next:** (i) ruler-prior refit without SEEDLingS in the bundle (or a non-SEEDLingS ruler);
-(ii) longer chains or a non-centred γ_in for the input→accel claim.
+(ii) longer chains or a non-centred γ_in for the input→accel claim. → Both in exp. 48: (i) changes nothing; (ii) marginalizing the unmeasured input did not fix the mixing.
 
 ## 🟢 47. CLASSIC chunking vs word difficulty δ_j — exploratory, not in the paper (2026-11-03/04)
 
@@ -3077,3 +3077,100 @@ re-anchoring, Fig 4 rebuild, stale EN-I200/Norwegian psi copies).
 **Not done.** Sub-lexical/phonological structure as the source of the residual; child-level tests
 (can CLASSIC produce v2's efficiency/acceleration structure; CLASSIC at σ_r ≈ 0.4 vs v2's 4–7% input
 share); rerun on the imported refit δ_j.
+
+## 🟢 48. Ruler prior without double counting, and a marginalized model for γ_in mixing (2026-11-18/19)
+
+**Question.** Two leftovers from exp. 46. (i) The ruler-prior fit used a SEEDLingS-estimated
+ruler on a bundle that contains SEEDLingS. What is λ_d once the ruler only meets non-SEEDLingS
+children? (ii) γ_in (input→accel) fails the convergence bar (R̂ < 1.01, bulk ESS > 400) in every
+fit. Exp. 46 guessed the cause: the 194 children with no input measure each carry a latent d_i
+that couples to γ_in. Integrating those out should fix the mixing.
+
+**Setup.** `model/stan/log_irt_long_proc_bilingual_free_lambda_marg.stan`, driver
+`model/scripts/fit_free_lambda_marg.R MODE`. Same EN+count bundle as exp. 46 (I=413, 219 with
+input; rebuilt with the three `prepare_*` scripts). Two changes from the exp. 46 model:
+- **Unmeasured children's input integrated out.** For a child with no input record, d_i enters
+  ξ and κ only through (λ_d d_i, γ_in d_i). So the pair (ξ, κ) residual is bivariate normal with
+  Σ = diag(σ_α², σ_ζ²) + σ_r² v vᵀ, v = (λ_d, γ_in), drawn non-centred through its 2×2 Cholesky
+  factor. Measured children keep the explicit z_r. Same model up to the centring constraints
+  (log_r_dev now centred over measured children within study; e_ξ, e_κ centred over all).
+- **Optional SEEDLingS split** (`lambda_split_study`). In `lena_split` the 44 SEEDLingS children
+  (all measured) get their own λ_s ~ N(1, 2), and the ruler prior N(1.16, 0.22) is on λ_d for
+  the other studies only. So the ruler never meets the data it was estimated on.
+
+Modes run: `lena_split` and `fixed` (λ_d pinned at 1, for validation). rstan, 4 × 2000/1000,
+2 threads per chain, adapt_delta 0.95, both at once on 14 cores: 5.0 h and 7.9 h. 0 divergences
+in both.
+
+**Validation: `fixed` reproduces the exp. 46 pinned fit.**
+
+| | exp. 46 pinned | 48 `fixed` |
+|---|--:|--:|
+| δ / σ_ζ / σ_α / σ_r | 10.29 / 4.29 / 1.84 / 0.35 | 10.29 / 4.29 / 1.84 / 0.35 |
+| proc→eff | −0.74 [−1.02, −0.42] | −0.75 [−1.04, −0.46] |
+| input→eff | 0.35 [0.31, 0.39] | 0.35 [0.31, 0.39] |
+| input→accel | 0.72 [−0.02, 1.44] | 0.77 [0.03, 1.54] |
+
+**Result 1: removing the double counting changes nothing.**
+
+| | exp. 46 ruler (SEEDLingS in) | 48 `lena_split` |
+|---|--:|--:|
+| λ_d (prior N(1.16, 0.22)) | 0.99 [0.58, 1.37] | **0.98 [0.58, 1.38]** (bulk ess 1374, r̂ 1.001) |
+| λ_s (SEEDLingS, prior N(1, 2)) | — | 1.24 [−0.39, 2.87] (SD 0.83) |
+| input→eff, non-SEEDLingS | 0.34 [0.20, 0.48] | 0.34 [0.20, 0.49] |
+| input share of ξ var | 3.0% [1.0, 5.7] | 3.0% [1.0, 5.9] |
+| input→accel | 0.68 [−0.06, 1.44] | 0.70 [−0.06, 1.44] |
+
+- **Why nothing moves: the 44 SEEDLingS children say little about λ in this model.** λ_s comes
+  out with SD 0.83, against the ruler's 0.22. The ruler was estimated on far richer SEEDLingS
+  data (`comp_prod`: comprehension and production, 142 items). So the data counted twice in
+  exp. 46 were a small part of the likelihood. The exp. 46 worry was right in principle and
+  ~zero in size.
+- **What the interval now rests on is transport, not double counting.** [0.58, 1.38] is the
+  SEEDLingS ruler applied to the other five studies. Those studies' own data lean lower. Backing
+  the prior out of the posterior (normal approximation) gives a non-SEEDLingS likelihood of
+  about **−0.16 ± 0.56**, 2.2 SD below the ruler. Check: combining that with λ_s's likelihood
+  (≈ 1.29 ± 0.92) gives ≈ 0.27 ± 0.48, close to exp. 46's all-studies free fit (0.35 ± 0.43).
+  So the pieces are coherent, and there is mild tension between the ruler and the
+  non-SEEDLingS CDI data.
+
+**Result 2: integrating out the unmeasured input did not fix the mixing.**
+
+| bulk ESS (r̂) | exp. 46 ruler | 48 `lena_split` | exp. 46 pinned | 48 `fixed` |
+|---|--:|--:|--:|--:|
+| γ_in | 69 (1.095) | 170 (1.020) | 97 (1.017) | 114 (1.044) |
+| β_k0 | 167 (1.017) | 66 (1.067) | 120 (1.024) | 64 (1.052) |
+| β_xi | 259 (1.018) | 174 (1.024) | 149 (1.012) | 184 (1.014) |
+
+- γ_in improves a little in `lena_split`, but neither run passes, and β_k0 (proc→accel) gets
+  worse. In `fixed`, chain 2 adapted to a step size of 0.0033 (others 0.013) and hit treedepth
+  10 on every draw. That chain is the 7.9 h wall time and its γ_in sits high (2.58 vs 2.03–2.11).
+  Dropping it, γ_in reaches ess 144 / r̂ 1.008, and β_k0 stays at 59.
+- **So the exp. 46 diagnosis was wrong.** The unmeasured children's latent input is not what
+  holds γ_in back. The slow parameters are the acceleration and processing coefficients (β_k0,
+  β_xi, γ_in at ESS 60–180). Every other scalar mixes fine (λ_d, δ, σ's at 500–4000). The
+  scalars barely correlate with each other (|r| ≤ 0.29, except β_xi–σ_α 0.38). So the coupling is
+  likely with child-level latents: ζ_raw (σ_ζ = 4.3, wide κ spread) and the latent RT z_rt0
+  that β_k0 and β_xi multiply. Not tested.
+
+**Conclusions.**
+1. **The double-counting fix doesn't move λ_d.** The corrected ruler-prior result is
+   λ_d 0.98 [0.58, 1.38], input→eff 0.34 [0.20, 0.49], input share 3.0% [1.0, 5.9]. This is
+   usable as a "SEEDLingS-calibrated" sensitivity analysis next to λ = 1. Say that it
+   transports the SEEDLingS ruler, and that the other studies' data alone lean lower
+   (≈ −0.2 ± 0.6).
+2. **Exp. 46 conclusions 1–4 stand.** λ = 1 is consistent with the data, not estimated by
+   them. λ ≈ κ is ruled out. Fig. 4/5's narrow input intervals are the assumption.
+3. **Input→accel still isn't reportable.** 0.70 [−0.06, 1.44] (split) and 0.77 [0.03, 1.54]
+   (fixed). The interval sits on 0 and mixing is below the bar. Proc→accel (β_k0) is worse.
+   The draft's acceleration-pathway claims (input *and* processing → κ) both need a fix to this
+   geometry first.
+4. The marginalized model is exact (it reproduces the pinned fit), so it can stay as a variant.
+   It is not a mixing fix.
+
+**Next.** (i) Find the slow direction. Rerun with z_rt0 / ζ_raw saved, and check β_k0's draws
+against them and against the energy/step-size trace. (ii) Candidate fixes: centred κ residuals
+for well-observed children, or a QR / standardized rt0 in κ. (iii) Fallback: longer chains.
+Reaching ESS 400 on β_k0 needs ~6× the draws (≈ 30 h locally, or Sherlock).
+Fits: `fits/free_lambda_marg/fit_{lena_split,fixed}.rds` (gitignored), summaries
+`fits/summaries/free_lambda_marg_{lena_split,fixed}.csv`.
