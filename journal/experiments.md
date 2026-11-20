@@ -3253,3 +3253,126 @@ Its child traits have min bulk ESS 1695 and max r̂ 1.008.
 converged input→accel without the λ = 1 assumption (exp. 46 had γ_in at ess 115 there).
 Fits: `fits/free_lambda_marg/fit_fixed{_latent,_cent_latent}.rds` (gitignored), summaries
 `fits/summaries/free_lambda_marg_fixed{_latent,_cent_latent}.csv`.
+
+## 🟢 50. Free and SEEDLingS-split λ on the centred model — all three λ settings converged (2026-11-19)
+
+**Question.** Exp. 49 fixed the mixing with λ_d pinned at 1. Do the exp. 46 free-λ fit and the
+exp. 48 split ruler-prior fit hold up once they converge? And how does input→accel look when it
+does not lean on λ = 1?
+
+**Setup.** `MODEL=cent` (exp. 49) with `free` (λ_d ~ N(1, 2)) and `lena_split` (λ_d ~ N(1.16,
+0.22) for non-SEEDLingS children, λ_s ~ N(1, 2) for SEEDLingS). Same bundle, 4 × 2000/1000,
+2 threads per chain, both at once: 2.0 h each. 0 divergences, 0 draws at max treedepth,
+127 leapfrogs per draw, step size 0.026–0.031. Every reported scalar has R̂ ≤ 1.007 and bulk
+ESS ≥ 670 (σ_r lowest).
+
+**Result (centred model; exp. 49 for the pinned column).**
+
+| | λ_d = 1 (exp. 49) | λ_d free | λ_d ruler, SEEDLingS split |
+|---|--:|--:|--:|
+| λ_d | 1 | **0.37 [−0.51, 1.22]** (ess 3607) | 0.99 [0.58, 1.40] (ess 4977) |
+| λ_s (SEEDLingS) | — | — | 1.21 [−0.44, 2.89] |
+| input→eff | 0.35 [0.31, 0.40] | 0.13 [−0.18, 0.43] | 0.35 [0.20, 0.49] |
+| input share of ξ var | 3.0% [2.3, 4.0] | 1.0% [0.0, 4.5] | 3.1% [1.0, 5.9] |
+| **input→accel** | 0.72 [0.00, 1.46] | **0.86 [0.05, 1.62]** | 0.73 [−0.02, 1.48] |
+| P(γ_in > 0) | 0.975 | 0.981 | 0.971 |
+| proc→eff | −0.75 [−1.04, −0.47] | −0.78 [−1.06, −0.50] | −0.75 [−1.01, −0.47] |
+| proc→accel | −0.40 [−1.03, 0.25] | −0.39 [−1.02, 0.24] | −0.39 [−1.02, 0.26] |
+| P(β_k0 < 0) | 0.89 | 0.89 | 0.88 |
+| γ_in / β_k0 bulk ESS | 2165 / 1931 | 2735 / 2336 | 2437 / 1687 |
+| δ / σ_ζ / σ_α / σ_r | 10.29 / 4.30 / 1.84 / 0.35 | 10.29 / 4.26 / 1.84 / 0.35 | 10.29 / 4.30 / 1.84 / 0.35 |
+
+- **The non-centred estimates were right; only their precision claims were shaky.** Free λ_d
+  0.37 ± 0.44 vs exp. 46's 0.35 ± 0.43 (ess 212 → 3607). P(λ_d < 1) = 0.92, P(λ_d > 0) = 0.81,
+  chain means 0.36–0.39. Split λ_d 0.99 ± 0.21 vs exp. 48's 0.98 ± 0.21. So exp. 46/48's λ
+  conclusions now rest on converged fits: λ = 1 is consistent with the data, not estimated by
+  them; λ ≈ κ is ruled out (λ = 11 is > 20 posterior SDs away); the ruler-prior interval is the
+  transported SEEDLingS ruler.
+- **Input→accel does not depend on λ.** 0.72–0.86 across the three settings, P(> 0) 0.97–0.98,
+  lower bounds −0.02 to 0.05. corr(λ_d, γ_in) = −0.23 (free), −0.14 (split). With λ free,
+  input→accel's interval is wider than exp. 46's poorly mixed [0.19, 1.53]: that interval was
+  too narrow. The interval for the slope itself (γ_in, κ units per log-unit of input) is wide:
+  2.4 [0.1, 4.5] (free).
+- **Proc→accel is −0.39 in every setting with P(< 0) ≈ 0.88.** Not distinguishable from 0.
+  Proc→eff (−0.75 to −0.78) is the robust processing effect and is also λ-independent.
+
+**Conclusions (supersede exp. 46/48's input→accel and proc→accel notes).**
+1. **All three λ settings now meet the convergence bar,** so the λ question and the
+   acceleration pathway are separate: one doesn't drive the other.
+2. **Input→acceleration is a consistent but borderline positive effect.** About 0.7–0.9 units
+   of κ per SD of input (σ_ζ ≈ 4.3), with the 95% interval touching 0 in two of three settings. Report it
+   as a lean (P ≈ 0.97–0.98), not a finding. Note that it holds whether or not λ = 1.
+3. **Processing→acceleration is not supported** (P ≈ 0.88). Processing acts on efficiency.
+4. **λ:** report λ = 1 as an assumption. Give the free (0.37 [−0.51, 1.22]) and SEEDLingS-split
+   ruler (0.99 [0.58, 1.40]) fits beside it. The free fit's input→eff interval [−0.18, 0.43]
+   is what the CDI data alone say.
+5. **Method:** use the centred model (`MODEL=cent`) for this model family; the non-centred
+   fits' point estimates hold, but their ESS (60–200) does not support reporting intervals.
+
+**Next.** Refit the paper's three Fig 4 arms (joint / io-only / proc-only) centred: exp. 51.
+
+Fits: `fits/free_lambda_marg/fit_{free,lena_split}_cent.rds` (gitignored), summaries
+`fits/summaries/free_lambda_marg_{free,lena_split}_cent.csv`.
+
+## 🟢 51. The paper's three Fig 4 arms, centred — Fig 4 holds; the separate models move slightly (2026-11-20)
+
+**Question.** Fig 4 B compares the joint io+proc model against two separate models (io-only,
+proc-only). Those three fits are non-centred, the parameterization exp. 49 showed mixes badly
+for the acceleration coefficients. Do the published numbers survive a converged refit?
+
+**Setup.** One file, `log_irt_long_proc_bilingual_free_lambda_cent.stan`, with data switches
+`use_input` / `use_proc` (3ee3051). Arms: joint (1/1) ↔ `joint_io_proc_lean_d2_enct`;
+io-only (1/0) ↔ `_io_d0_enct` (`log_irt_long_io_count.stan`); proc-only (0/1) ↔ `_proc_d2_enct`
+(`log_irt_long_proc_count.stan`). A switched-off channel is absent, not integrated out. λ_d = 1
+(mode `fixed`), priors as `fit_joint_io_proc_lean.R` rung 2, τ = 1. rstan, 4 × 2000/1000,
+1 thread per chain, three arms at once: 3.9 h (joint), 4.6 h (io), 3.9 h (proc).
+All three arms: 0 divergences, 0 draws at max treedepth, max R̂ 1.004, min bulk ESS 831
+(joint σ_r), 1107 (io), 1562 (proc).
+
+**Result.** Faster processing is sign-flipped to positive, as in the figure. Published = values
+in the committed `paper/cache/fig_io_imputed_proc.rds`.
+
+| | Joint, published | Joint, centred | Separate, published | Separate, centred |
+|---|--:|--:|--:|--:|
+| Input → efficiency | 0.35 [0.31, 0.40] | 0.35 [0.31, 0.40] | 0.35 [0.31, 0.40] | 0.35 [0.31, 0.40] |
+| Processing → efficiency | 0.76 [0.46, 1.04] | 0.75 [0.46, 1.02] | 0.82 [0.53, 1.09] | 0.80 [0.52, 1.07] |
+| Input → acceleration | 0.73 [0.02, 1.42] | 0.73 [−0.00, 1.47] | 0.76 [−0.11, 1.55] | **0.84 [0.12, 1.54]** |
+| Processing → acceleration | 0.38 [−0.22, 0.99] | 0.40 [−0.25, 1.06] | 0.50 [−0.21, 1.07] | 0.52 [−0.10, 1.15] |
+
+- P(input → accel > 0): 0.975 joint, 0.990 io-only. P(processing → accel > 0): 0.884 joint,
+  0.946 proc-only. Processing → efficiency > 0 in every draw of both arms.
+- Schematic inputs match the published ones: κ_pop = 1 + δ = 11.29 (11.3), σ_ξ 2.02 (2.02),
+  σ_κ 4.40 (4.4).
+- **Joint:** every published mean is reproduced to ±0.02. The acceleration intervals widen by
+  0.05–0.07 and input → accel's lower bound moves from 0.02 to −0.003. That matches the joint
+  λ = 1 fit in exp. 49 (0.72 [0.00, 1.46]).
+- **io-only:** input → accel rises 0.08 and its interval narrows, so it now excludes 0
+  ([0.12, 1.54] vs [−0.11, 1.55]). The published io-only summary is on Sherlock, so its ESS
+  can't be checked here; the shift is within what exp. 49's poorly mixed non-centred fits
+  showed (bulk ESS 128–208 for γ_in, β_k0, β_xi).
+- **Joint vs separate:** each acceleration effect is ~0.1 smaller in the joint model (input
+  0.73 vs 0.84; processing 0.40 vs 0.52), as in the published figure. The efficiency
+  effects barely move. Each separate arm lets its one predictor absorb some of what the
+  other explains; the factorization story in Fig 4 is unchanged.
+- **Exp. 49 caveat 3, partly answered:** the io-only arm has no processing channel and so no
+  rt0 to integrate out. Centring alone gives it γ_in bulk ESS 3099 and no treedepth hits.
+  There is no local non-centred io-only rstan fit to compare against, so this shows centring
+  alone suffices, not that rt0 marginalization had no effect in the joint model.
+
+**Conclusions.**
+1. **Fig 4 B's joint arm needs no substantive change.** Swap in the centred numbers; the only
+   visible differences are slightly wider acceleration intervals.
+2. **Input → acceleration stays borderline in the joint model** (P 0.975, lower bound ≈ 0) and is
+   clearer in the io-only model (P 0.99). The text should lead with the joint estimate.
+3. **Processing → acceleration is not supported** in either arm (P 0.88 joint, 0.95 proc-only).
+   Processing → efficiency is robust.
+4. The rebuild can't run locally: `paper/build_fig_io_cache.R` also needs panel A's six
+   imputed `_2k` anchor summaries, which are on Sherlock.
+
+**Next.** Point `build_fig_io_cache.R` at the `_cent` arm summaries (a tag-suffix option) and
+rebuild the cache where the panel A anchors exist. Then draft the Fig 4 / acceleration text
+changes for Mike.
+
+Fits: `fits/free_lambda_marg/fit_fixed{,_io,_proc}_cent.rds`; paper-format exports
+`fits/summaries/joint_io_proc_lean{,_io,_proc}_d{2,0,2}_enct_cent.{summary,draws}.rds` (all
+gitignored); summaries `fits/summaries/free_lambda_marg_fixed{,_io,_proc}_cent.csv`.
