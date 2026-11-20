@@ -3171,6 +3171,85 @@ in both.
 **Next.** (i) Find the slow direction. Rerun with z_rt0 / ζ_raw saved, and check β_k0's draws
 against them and against the energy/step-size trace. (ii) Candidate fixes: centred κ residuals
 for well-observed children, or a QR / standardized rt0 in κ. (iii) Fallback: longer chains.
-Reaching ESS 400 on β_k0 needs ~6× the draws (≈ 30 h locally, or Sherlock).
+Reaching ESS 400 on β_k0 needs ~6× the draws (≈ 30 h locally, or Sherlock). → Exp. 49: centring the child traits fixes it.
 Fits: `fits/free_lambda_marg/fit_{lena_split,fixed}.rds` (gitignored), summaries
 `fits/summaries/free_lambda_marg_{lena_split,fixed}.csv`.
+
+## 🟢 49. Centred child traits fix the γ_in / β_k0 / β_xi mixing (2026-11-19)
+
+**Question.** Exp. 48 showed that integrating out unmeasured input does not fix the slow
+acceleration and processing coefficients (bulk ESS 60–180). Where is the slow direction, and
+does a reparameterization remove it?
+
+**Hypothesis.** Most children have 2+ CDI admins and ~2000 item responses, so the data pin each
+child's (ξ_i, κ_i) much more tightly than σ_α / σ_ζ. In the non-centred model, κ_i = 1 + δ +
+γ_in d_i + β_k0 rt0_i + σ_ζ ζ_raw_i. With κ_i fixed by data, a move in β_k0 (or γ_in, β_xi)
+needs a coordinated, opposite move in ~400 ζ_raw_i. That is a narrow ridge: small step size,
+long trajectories, slow drift. Non-centring is the right choice for weakly identified groups,
+and the wrong one here.
+
+**Setup.** Two fits on the exp. 48 bundle, λ_d pinned at 1 (`fixed`), 4 × 2000/1000, 2 threads
+per chain, both at once. Driver `model/scripts/fit_free_lambda_marg.R` with `SAVE_LATENT=1`.
+- **A (diagnostic):** the exp. 48 non-centred model (`MODEL=marg`), seed 2, saving ξ, κ, rt0,
+  ζ_raw.
+- **B (candidate fix):** `log_irt_long_proc_bilingual_free_lambda_cent.stan` (`MODEL=cent`).
+  ξ_raw_i and κ_raw_i are parameters with the structural regression as their prior mean. The
+  same sum-to-zero constraints hold (mean ξ = μ_r, mean κ = 1 + δ). rt0 is also integrated out
+  for the 63 children with no LWL data. Unmeasured input stays integrated out as in exp. 48.
+
+**Result.**
+
+| | A: non-centred | B: centred |
+|---|--:|--:|
+| γ_in bulk / tail ESS (r̂) | 208 / 426 (1.014) | **2165 / 2828 (1.003)** |
+| β_k0 | 128 / 255 (1.021) | **1931 / 2558 (1.002)** |
+| β_xi | 156 / 353 (1.019) | **1455 / 2090 (1.001)** |
+| σ_ζ / σ_α | 517 / 416 | 2811 / 2176 |
+| step size | 0.009–0.014 | 0.025–0.029 |
+| mean leapfrogs per draw | 317–625 | 127 (all chains) |
+| draws at max treedepth | 148 (147 in one chain) | 0 |
+| wall time | 6.4 h | **2.65 h** |
+
+0 divergences in both. B passes the bar (R̂ < 1.01, bulk ESS > 400) on every reported scalar.
+Its child traits have min bulk ESS 1695 and max r̂ 1.008.
+
+**Diagnosis confirmed.**
+- **The data pin the child traits tightly.** Posterior SD(κ_i)/σ_ζ has median 0.13 (IQR
+  0.10–0.23); SD(ξ_i)/σ_α has median 0.05. The exception is the 34 single-admin children
+  (ratio ≈ 0.97).
+- **In A the child traits mix fine; only the coefficients are slow.** κ_i has bulk ESS 3000+
+  and a median lag-10 autocorrelation of 0. β_k0 has lag-1 / lag-10 autocorrelation of 0.94 /
+  0.71.
+- **The slow direction is the coordinated move.** Across draws, β_k0 correlates −0.61 with the
+  slope of ζ_raw on rt0. Every move in β_k0 is offset by a shift in the raw residuals that
+  keeps κ_i in place.
+- **The stuck chain recurs with a fresh seed.** One chain of A adapted to step size 0.009 and
+  hit treedepth 10 on 147 draws (exp. 48's `fixed` had the same at 0.0033). Same geometry.
+
+**Estimates (B, λ = 1) reproduce the pinned fit, now converged.**
+
+| | exp. 46/48 pinned | 49 B centred |
+|---|--:|--:|
+| δ / σ_ζ / σ_α / σ_r | 10.29 / 4.29 / 1.84 / 0.35 | 10.29 / 4.30 / 1.84 / 0.35 |
+| input→eff | 0.35 [0.31, 0.39] | 0.35 [0.31, 0.40] |
+| proc→eff | −0.75 [−1.04, −0.46] | −0.75 [−1.04, −0.47] |
+| **input→accel** | 0.77 [0.03, 1.54] (ess 115) | **0.72 [0.00, 1.46]** (ess 2020) |
+| **proc→accel** | −0.39 [−1.01, 0.35] (ess 62) | **−0.40 [−1.03, 0.25]** (ess 1934) |
+| proc share of ξ var | 14.3% | 14.3% [5.5, 24.9] |
+
+**Conclusions.**
+1. **Use the centred model for this family.** It is the same model, mixes 10–15× better on the
+   coefficients and runs 2.4× faster. The non-centred form was wrong for children this
+   well-measured.
+2. **Input→accel is now a converged estimate,** and at λ = 1 it sits right on the edge of 0:
+   0.72 [0.00, 1.46], P(> 0) ≈ 0.975. The draft's "input predicts acceleration" is borderline,
+   not a clear effect. **Proc→accel is not distinguishable from 0:** −0.40 [−1.03, 0.25].
+   (P(< 0) = 0.89.) Proc→eff (−0.75) is the robust processing effect.
+3. B changed two things at once: centring, and integrating out rt0 for 63 children. The
+   diagnosis (β_k0 vs ζ_raw at −0.61; tightly pinned κ_i) points at centring. The rt0 change
+   touches 63 children and was not tested separately.
+
+**Next.** Rerun `free` and `lena_split` with `MODEL=cent`. That gives a converged free λ_d and a
+converged input→accel without the λ = 1 assumption (exp. 46 had γ_in at ess 115 there).
+Fits: `fits/free_lambda_marg/fit_fixed{_latent,_cent_latent}.rds` (gitignored), summaries
+`fits/summaries/free_lambda_marg_fixed{_latent,_cent_latent}.csv`.
