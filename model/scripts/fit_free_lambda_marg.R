@@ -16,6 +16,11 @@
 ##      MODEL  marg (default; non-centred child traits, journal 48) | cent (centred xi/kappa and
 ##             rt0 integrated out for no-LWL children: ..._free_lambda_cent.stan, journal 49)
 ##      SAVE_LATENT=1 also keeps xi, kappa, rt0 (and marg's raw child effects) for diagnostics
+##      ARM    joint (default) | io | proc -- the paper's factorization arms (MODEL=cent only):
+##             io = no processing channel (= log_irt_long_io_count.stan), proc = no input channel
+##             (= log_irt_long_proc_count.stan). With mode fixed, also exports cmdstanr-style
+##             fits/summaries/joint_io_proc_lean{,_io,_proc}_d{2,0,2}_enct_cent.{summary,draws}.rds
+##             for paper/build_fig_io_cache.R (journal 51)
 ## Out: fits/free_lambda_marg/fit_<mode><tag>.rds (gitignored), fits/summaries/free_lambda_marg_<mode><tag>.csv
 ##      tag = "" for MODEL=marg, "_cent" for MODEL=cent; "_latent" appended with SAVE_LATENT=1
 suppressPackageStartupMessages({ library(rstan) })
@@ -27,7 +32,10 @@ stopifnot(mode %in% c("free", "fixed", "lena", "lena_split"))
 model  <- Sys.getenv("MODEL", "marg")
 stopifnot(model %in% c("marg", "cent"))
 latent <- Sys.getenv("SAVE_LATENT", "0") == "1"
-tag    <- paste0(if (model == "cent") "_cent" else "", if (latent) "_latent" else "")
+arm    <- Sys.getenv("ARM", "joint")
+stopifnot(arm %in% c("joint", "io", "proc"), arm == "joint" || model == "cent")
+tag    <- paste0(if (arm != "joint") paste0("_", arm) else "",
+                 if (model == "cent") "_cent" else "", if (latent) "_latent" else "")
 
 b  <- readRDS("fits/joint_io_proc_english_count_subset_data.rds")
 sd <- b$stan_data
@@ -48,6 +56,8 @@ sd$delta_prior_sd    <- 10
 sd$lambda_d_prior_mean <- c(free = 1, fixed = 1,     lena = 1.16, lena_split = 1.16)[[mode]]
 sd$lambda_d_prior_sd   <- c(free = 2, fixed = 0.001, lena = 0.22, lena_split = 0.22)[[mode]]
 sd$lambda_split_study  <- if (mode == "lena_split") as.integer(seed_s) else 0L
+sd$use_input <- as.integer(arm != "proc")
+sd$use_proc  <- as.integer(arm != "io")
 
 chains  <- as.integer(Sys.getenv("CHAINS", "4"))
 threads <- as.integer(Sys.getenv("THREADS", "3"))
@@ -70,7 +80,15 @@ init <- function() list(tau_s = rep(6.84, sd$S), psi = -0.35, delta = 7,
 pars <- c("lambda_d", "eff_input_xi", "lambda_s", "eff_input_xi_s", "gamma_in", "eff_input_k",
           "beta_xi", "eff_proc_xi", "beta_k0", "eff_proc_k", "delta", "sigma_r", "sigma_alpha",
           "sigma_zeta", "sigma_rt0", "sigma_xi", "share_input_xi", "share_proc_xi", "share_resid_xi",
-          "sigma_meas")
+          "sigma_meas", "sigma_kappa", "var_input_k", "var_proc_k", "var_resid_k",
+          "psi", "sigma_lwl", "tau_s")
+## parameters of a switched-off channel only sample their priors: keep them out of the outputs
+off <- switch(arm, joint = character(0),
+              io   = c("beta_xi", "eff_proc_xi", "beta_k0", "eff_proc_k", "sigma_rt0",
+                       "share_proc_xi", "var_proc_k", "psi", "sigma_lwl", "tau_s"),
+              proc = c("lambda_d", "eff_input_xi", "lambda_s", "eff_input_xi_s", "gamma_in",
+                       "eff_input_k", "sigma_r", "share_input_xi", "var_input_k", "sigma_meas"))
+pars <- setdiff(pars, off)
 summ_pars <- pars
 if (latent) pars <- c(pars, "xi", "kappa", "rt0",
                       if (model == "marg") c("zeta_raw", "log_alpha_raw", "z_rt0") else "z_rt0")
@@ -86,3 +104,17 @@ summ <- summary(fit, pars = summ_pars)$summary
 print(round(summ[, c("mean", "2.5%", "50%", "97.5%", "n_eff", "Rhat")], 3))
 write.csv(summ, sprintf("fits/summaries/free_lambda_marg_%s%s.csv", mode, tag))
 check_hmc_diagnostics(fit)
+
+## cmdstanr-style outputs for paper/build_fig_io_cache.R (the paper's three arms, lambda = 1)
+if (model == "cent" && mode == "fixed") {
+  suppressPackageStartupMessages(library(posterior))
+  ptag <- sprintf("joint_io_proc_lean%s_d%d_enct_cent",
+                  switch(arm, joint = "", io = "_io", proc = "_proc"), if (arm == "io") 0L else 2L)
+  dr <- as_draws_df(as.array(fit, pars = summ_pars))
+  ps <- summarise_draws(dr, mean, median, stats::sd, mad, ~quantile2(.x, probs = c(0.025, 0.05, 0.95, 0.975)),
+                        default_convergence_measures())
+  names(ps)[names(ps) == "stats::sd"] <- "sd"           # `sd` is the data list here
+  saveRDS(ps, sprintf("fits/summaries/%s.summary.rds", ptag))
+  saveRDS(dr, sprintf("fits/summaries/%s.draws.rds", ptag))
+  cat("exported", ptag, "\n")
+}

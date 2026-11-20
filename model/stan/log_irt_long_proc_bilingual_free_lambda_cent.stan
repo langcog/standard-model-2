@@ -19,7 +19,14 @@
 //   Sigma_i = diag(sigma_alpha^2, sigma_zeta^2) + [!inp] sigma_r^2 v v' + [!lwl] sigma_rt0^2 w w',
 //   v = (lambda_d, gamma_in).
 //
-// Driver: model/scripts/fit_free_lambda_marg.R (MODEL=cent)
+// 3. Channel switches use_input / use_proc (data, 0/1) give the paper's three factorization arms
+//    from this one file: joint (1/1), io-only (1/0; = log_irt_long_io_count.stan) and proc-only
+//    (0/1; = log_irt_long_proc_count.stan). A switched-off channel is absent, not integrated out:
+//    its likelihood is skipped, no child counts as measured on it, it adds nothing to Sigma_i, and
+//    its parameters (sigma_r, gamma_in, ... or sigma_rt0, beta_xi, ...) sample their priors and are
+//    zeroed in the generated variance shares. Run the io-only arm with lambda_d pinned at 1.
+//
+// Driver: model/scripts/fit_free_lambda_marg.R (MODEL=cent, ARM=joint|io|proc)
 //
 // ---- description of the parent (_marg) model follows ----
 // MARGINALIZED FREE-LAMBDA variant of log_irt_long_proc_bilingual_free_lambda.stan (journal 48).
@@ -148,6 +155,8 @@ data {
   real lambda_d_prior_mean;
   real<lower=0> lambda_d_prior_sd;
   int<lower=0, upper=S> lambda_split_study;            // 0 = shared lambda_d
+  int<lower=0, upper=1> use_input;                     // 0 = no input channel (proc-only arm)
+  int<lower=0, upper=1> use_proc;                      // 0 = no processing channel (io-only arm)
 
   // ---- Sumscore count likelihood (Poisson-binomial, Normal-approx over a form's items) ---- //
   int<lower=0> n_sum;                                  // sumscore admins (ELENA-WS, HABLA, ...)
@@ -164,7 +173,7 @@ data {
 
 transformed data {
   array[I] int has_input = rep_array(0, I);
-  for (v in 1:V_obs) has_input[rec_to_child[v]] = 1;
+  if (use_input == 1) for (v in 1:V_obs) has_input[rec_to_child[v]] = 1;
   int I_m = sum(has_input);
   array[I_m] int meas_idx;
   {
@@ -172,7 +181,7 @@ transformed data {
     for (i in 1:I) if (has_input[i] == 1) { k += 1; meas_idx[k] = i; }
   }
   array[I] int has_lwl = rep_array(0, I);
-  for (n in 1:N_lwl) has_lwl[lwl_to_child[n]] = 1;
+  if (use_proc == 1) for (n in 1:N_lwl) has_lwl[lwl_to_child[n]] = 1;
   int I_l = sum(has_lwl);
   array[I] int lwl_pos = rep_array(0, I);           // position in z_rt0, 0 if no LWL
   {
@@ -218,7 +227,7 @@ parameters {
 
 transformed parameters {
   vector[I] rt0 = rep_vector(0, I);                // 0 (unused) for children without LWL
-  {
+  if (I_l > 0) {
     vector[I_l] r = sigma_rt0 * z_rt0;
     r = r - mean(r);
     for (i in 1:I) if (has_lwl[i] == 1) rt0[i] = r[lwl_pos[i]];
@@ -269,9 +278,11 @@ model {
                  ? lambda_s : lambda_d;
       real m1 = mu_r + (inp == 1 ? lam * log_r_dev[i] : 0) + (lw == 1 ? beta_xi * rt0[i] : 0);
       real m2 = 1 + delta + (inp == 1 ? gamma_in * log_r_dev[i] : 0) + (lw == 1 ? beta_k0 * rt0[i] : 0);
-      real s11 = va + (inp == 0 ? square(lambda_d) * vr : 0) + (lw == 0 ? square(beta_xi) * vt : 0);
-      real s21 =      (inp == 0 ? lambda_d * gamma_in * vr : 0) + (lw == 0 ? beta_xi * beta_k0 * vt : 0);
-      real s22 = vz + (inp == 0 ? square(gamma_in) * vr : 0) + (lw == 0 ? square(beta_k0) * vt : 0);
+      int mi = (inp == 0 && use_input == 1);         // input integrated out for this child
+      int ml = (lw == 0 && use_proc == 1);           // rt0 integrated out for this child
+      real s11 = va + (mi == 1 ? square(lambda_d) * vr : 0) + (ml == 1 ? square(beta_xi) * vt : 0);
+      real s21 =      (mi == 1 ? lambda_d * gamma_in * vr : 0) + (ml == 1 ? beta_xi * beta_k0 * vt : 0);
+      real s22 = vz + (mi == 1 ? square(gamma_in) * vr : 0) + (ml == 1 ? square(beta_k0) * vt : 0);
       real L11 = sqrt(s11);
       real L21 = s21 / L11;
       real L22 = sqrt(s22 - square(L21));
@@ -308,7 +319,7 @@ model {
   target += reduce_sum(partial_sum_lpmf, y, grainsize,
                        aa, jj, admin_base, item_offset);
 
-  if (N_lwl > 0) {
+  if (N_lwl > 0 && use_proc == 1) {
     vector[N_lwl] lwl_mean;
     for (n in 1:N_lwl) {
       int ch = lwl_to_child[n];
@@ -318,7 +329,7 @@ model {
     lwl_log_rt ~ normal(lwl_mean, sigma_lwl);
   }
 
-  if (V_obs > 0) {
+  if (V_obs > 0 && use_input == 1) {
     vector[V_obs] in_mean;
     vector[V_obs] in_sd;
     for (v in 1:V_obs) {
@@ -349,16 +360,16 @@ model {
 }
 
 generated quantities {
-  real var_input_xi = square(lambda_d * sigma_r);
-  real var_proc_xi  = square(beta_xi) * square(sigma_rt0);
+  real var_input_xi = use_input * square(lambda_d * sigma_r);
+  real var_proc_xi  = use_proc * square(beta_xi) * square(sigma_rt0);
   real var_resid_xi = square(sigma_alpha);
   real sigma_xi = sqrt(var_input_xi + var_proc_xi + var_resid_xi);
   real share_input_xi = var_input_xi / square(sigma_xi);
   real share_proc_xi  = var_proc_xi  / square(sigma_xi);
   real share_resid_xi = var_resid_xi / square(sigma_xi);
 
-  real var_input_k = square(gamma_in) * square(sigma_r);
-  real var_proc_k  = square(beta_k0) * square(sigma_rt0);
+  real var_input_k = use_input * square(gamma_in) * square(sigma_r);
+  real var_proc_k  = use_proc * square(beta_k0) * square(sigma_rt0);
   real var_resid_k = square(sigma_zeta);
   real sigma_kappa = sqrt(var_input_k + var_proc_k + var_resid_k);
 
