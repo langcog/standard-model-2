@@ -2914,3 +2914,465 @@ the (α,ζ) ridge at ρ = −0.23) even at 2000 iters — report ESS honestly in
 than burn another week. Caches rebuilt: `fig_io_imputed_proc.rds` (six anchors),
 `io_partition.rds` (0.44 pins). The 1000-iter CSVs were deleted; the six `_2k` CSV sets
 (1.2 TB) kept on scratch for one more pass in case other columns are wanted.
+
+---
+
+## 🟢 46. Free the input coefficient on efficiency (λ_d) in the Fig. 4 io+proc model (2026-10-26)
+
+**Question (GK).** Eqs. 3–4 put the measured input deviation into efficiency with coefficient 1
+(footnote †: ξ_i = μ_ξ + d_i + …). The counts pin σ_r, but the input→efficiency effect in
+Fig. 4 (σ_r × 1 = 0.35) is then the λ = 1 assumption, not an estimate. Can the CDI trajectories
+estimate the coefficient (logits per log-token) themselves?
+
+**Setup.** `log_irt_long_proc_bilingual_free_lambda.stan` = the bi-lean model with one change:
+`xi = mu_r + lambda_d * log_r_dev + beta_xi * rt0 + log_alpha`, `lambda_d ~ N(1, 2)`
+(`STAN_LAMBDA_D_SD=0.001` pins it at 1). EN+count bundle (I=413, n_sum=95, N=829,018), rung D'2,
+priors/inits as `fit_joint_io_proc_lean.R`. Run locally with rstan (4 × 2000/1000, 3 threads,
+adapt_delta 0.95), free then pinned; ~3.3 h each. Driver: GK's `standard-model` repo,
+`models/sm2_lambda/fit_sm2_free_lambda.R` (rebuilt bundles from `prepare_*` scripts).
+
+**Pinned fit reproduces exp. 39 `_2k`** — validates the rebuilt bundle: input→accel 0.72
+[−0.02, 1.44] (journal 0.72 [0.13, 1.32]), δ 10.29, σ_ζ 4.29, proc→eff −0.74; 0 divergences,
+max r̂ 1.024.
+
+**Result.**
+
+| | λ_d pinned = 1 | λ_d free |
+|---|--:|--:|
+| λ_d | 1 | **0.35 [−0.51, 1.22]** (r̂ 1.03, ess 212) |
+| input→eff (λ_d σ_r) | 0.35 [0.31, 0.39] | 0.13 [−0.18, 0.42] |
+| input→accel (eff_input_k) | 0.72 [−0.02, 1.44] | 0.83 [0.19, 1.53] |
+| input share of ξ var | 3.0% [2.3, 3.9] | 1.0% [0.0, 4.5] |
+| proc→eff | −0.74 | −0.77 |
+| σ_r / δ / σ_ζ | 0.35 / 10.29 / 4.29 | 0.35 / 10.29 / 4.27 |
+
+- **The CDI data barely identify λ_d.** The interval spans 0 to 1.2; P(λ_d < 1) = 0.93,
+  P(λ_d > 0) = 0.80. All four chains agree (chain means 0.23–0.44), 0 divergences.
+- **So the narrow input→efficiency interval in Fig. 4 is the λ = 1 assumption.** With σ_r 0.35
+  and σ_ξ ≈ 2, input explains ~3% of efficiency variance at most; 413 children can't see the slope.
+- **Not a trade-off with acceleration:** corr(λ_d, γ_in) = −0.20. Freeing λ_d leaves σ_r, δ, σ_ζ,
+  proc→eff unchanged. Input→accel moves from 0.72 to 0.83 and its CI now clears 0, but γ_in mixes
+  poorly in every fit of this model (see below), so that shift is not a result.
+- **But the data do rule out λ_d ≈ κ.** The interesting alternative to λ = 1 is λ ≈ κ ≈ 11 (ability
+  tracks cumulative *tokens*, r·t, rather than age). The posterior SD (0.44) is far below the prior
+  SD (2), so the likelihood dominates; removing the prior gives roughly 0.32 ± 0.45, and λ = 11 is
+  more than 20 SD away under that (rough, tail) normal approximation. Between children, a log-unit of
+  extra input buys about one logit or less, not ~11: acceleration is indexed by age, not by tokens
+  heard. Same bound from the fitted σ's: λ ≤ σ_a/σ_r (GK `standard-model/other_investigations.md`).
+- **External rulers are needed to pin λ.** The free estimate is consistent with the SEEDLingS
+  between-child LENA ruler (λ_c from GK's `comp_prod` model on SEEDLingS, mean 1.16 [0.81, 1.69];
+  `standard-model/models/comp_prod/`) and the SEEDLingS within-child lagged noun-exposure ruler
+  (0.57 [0.51, 0.63]); it can't discriminate between them. The two rulers do not overlap with each other.
+  *(Corrected 2026-11-18: this entry first called the LENA ruler "meta-analytic"; it is a SEEDLingS fit.)*
+
+**Ruler prior (2026-10-27).** Same fit with the LENA ruler as the prior, λ_d ~ N(1.16, 0.22)
+(normal approximation to 1.16 [0.81, 1.69]). Posterior **λ_d = 0.99 [0.58, 1.37]** (r̂ 1.001,
+ess 1361; chain means 0.98–1.00) — the precision-weighted combination of the ruler and the free
+estimate (≈ 1.00 ± 0.20), as expected when the CDI data add little. Input→eff 0.34 [0.20, 0.48]
+(vs 0.35 [0.31, 0.39] pinned: same centre, ~3.5× wider); input share of ξ var 3.0% [1.0, 5.7];
+input→accel 0.68 [−0.06, 1.44]; δ 10.29, σ_ζ 4.30, proc→eff −0.75 unchanged. 0 divergences.
+γ_in mixes slowly as in every fit of this model (ess 69, r̂ 1.095 here; 97 / 1.017 pinned).
+
+**Re-read (2026-11-18): the ruler-prior fit counts SEEDLingS twice.** The LENA ruler was estimated
+on SEEDLingS, and SEEDLingS children (LENA input + CDI) are in this bundle
+(`prepare_joint_io_proc_bundle_mm.R` adds BabyView + SEEDLingS as studies 5–6). About 80% of the
+posterior precision on λ_d comes from the prior (prior precision ≈ 21 vs likelihood ≈ 5), so the
+[0.58, 1.37] interval is too narrow by an unknown amount. The ruler is also λ_c from a different
+model (`comp_prod`, 142 items, comprehension and production), so its scale may not carry over
+exactly to this production-only Rasch model.
+
+**Conclusions (revised 2026-11-18; replaces "λ = 1 is well supported").**
+1. **The CDI data don't pin λ_d in the 0–1.2 range and lean below 1** (P(λ_d < 1) = 0.93). λ = 1
+   is *consistent with* the data, not supported by them; the ruler-prior posterior near 1 is
+   mostly the prior.
+2. **The data do rule out λ_d ≈ κ.** This is the strongest thing these fits show: between
+   children, input acts on ability at roughly the pure-accumulator rate, not at the age rate.
+   This bears on Frank (2026)'s "returns on linguistic experience" framing: κ multiplies log
+   *age*, and these fits say extra tokens at a given age are not what carries the acceleration.
+3. **Fig. 4's input→efficiency interval is set by the assumption.** Pinned [0.31, 0.39]; data
+   alone 0.13 [−0.18, 0.42]. Don't swap in the ruler-prior [0.20, 0.48] as it stands (double
+   counting). Either (a) refit with a ruler estimated without SEEDLingS, or refit the ruler prior
+   with SEEDLingS dropped from this bundle, or (b) report λ = 1 as an assumption, with the free
+   interval beside it.
+4. **Fig. 5 depends on λ = 1 too.** Its agreement with the 4–7% meta-analytic range is computed
+   at λ = 1; with λ free the input share is 1.0% [0.0, 4.5]. So "this consistency supports the
+   model" is assumption-driven (and Fig. 5 compares a latent share with an observed r²; see GK
+   `standard-model/models/meta_r2/`).
+5. **Input→acceleration (γ_in) doesn't meet the convergence bar** that Frank (2026) uses
+   (R̂ < 1.01, bulk ESS > 400): ess 69 / r̂ 1.095 (ruler), 97 / 1.017 (pinned). The draft's
+   "input predicts acceleration" rests on this parameter; it needs a longer or reparameterized
+   run before it is reported.
+6. Scope note: `log_r_dev` is centred within study, so λ_d is a within-study, between-child
+   slope; differences in mean input between studies never enter ξ.
+
+**Next:** (i) ruler-prior refit without SEEDLingS in the bundle (or a non-SEEDLingS ruler);
+(ii) longer chains or a non-centred γ_in for the input→accel claim. → Both in exp. 48: (i) changes nothing; (ii) marginalizing the unmeasured input did not fix the mixing.
+
+## 🟢 47. CLASSIC chunking vs word difficulty δ_j — exploratory, not in the paper (2026-11-03/04)
+
+**Question.** Rowland et al. (2026, ch. 4, *Language 0–5*) explain vocabulary growth with CLASSIC,
+a chunking model of the input: words are learned as phoneme chunks merge into whole-word chunks.
+v2's RQ2 null says frequency adds nothing to a word's difficulty once δ_j is free. Does CLASSIC's
+per-word learning time predict δ_j **beyond frequency**, i.e. is δ_j partly "how hard the word is to
+chunk out of the input"?
+
+**Setup.** `studies/classic_chunking/` (`run_all.sh <cmudict>`; ~1–3 min after a one-off CHILDES pull).
+- `classic_fast.py` re-implements the OSF `classic.py` (https://osf.io/9s4d7) rule for rule: access
+  probability 1/(1+exp(−(4.5−x−1))), learning rate 0.10, parse order multiword → lexical → sublexical →
+  phonemic; a word is known once it is a lexical/multiword chunk. Read, not executed or vendored.
+- Input: CHILDES Eng-NA caregiver speech (not the British *Language 0–5* corpus), phonemized with
+  CMUdict (91% of utterances kept; 678/681 CDI items have phonemes). Main run = 40 age-ordered streams
+  × 60k utterances, ages 10–36 mo. Predictor `log_t` = mean log utterance index at which CLASSIC first
+  stores the item as a whole word.
+- Targets: `delta198` (named 197-item δ_j fit, 195 heard), `delta681` (all-item δ_j, 677 heard; June fit
+  re-keyed, see below), `emp_diff` (−logit production rate 22–28 mo, 676 items). 10-fold CV R² ×30 repeats,
+  all models with v2 lexical class. Baseline B = class × log_p + log_p².
+- Calibration only (not a replication): median CDI words known 89 / 195 / 392 / 498 at 5 / 15 / 50 /
+  100% of the stream, vs Rowland's 104 / 373 / 558 at 5 / 13 / 48%.
+
+**Result (CV R², main run).**
+
+| Model | δ_j (195) | δ_j (677) | empirical (676) |
+|---|--:|--:|--:|
+| B (best frequency baseline) | 0.398 | 0.362 | 0.373 |
+| class × log_t (CLASSIC alone) | 0.427 | 0.406 | 0.419 |
+| B + log_t | 0.521 | 0.460 | 0.461 |
+| B + features | 0.485 | 0.497 | 0.484 |
+| B + features + n_ph + log_t | 0.532 | 0.537 | 0.522 |
+
+- **CLASSIC adds to frequency:** +0.12 / +0.10 / +0.09 CV R²; partial r(log_t, difficulty | class, log_p)
+  ≈ +0.6 (δ_j) / +0.5 (empirical). Robust across 15k/120k utterances, ages 10–60 and learning rate 0.2.
+  It does **not** replace frequency: CLASSIC alone ≈ the best frequency baseline. Tokens heard before
+  learning (`log_tok`) add nothing, so the signal is learning *time*, not exposure count.
+- **But most of the increment is cheap distributional structure.** Four features of the same CHILDES
+  input — share utterance-final (`p_final`), share alone (`p_alone`), log mean length of the utterances
+  containing the word (`log_len`), neighbour entropy (`ctx_ent`) — reproduce ~70% of CLASSIC's gain on
+  δ_j-195 and all of it on the other two targets. `log_len` does the work: words heard in longer
+  utterances are harder (Spearman with δ_j +0.49 / +0.40).
+- **Residual for CLASSIC after features + phoneme count:** +0.03 to +0.05 (+0.008 in the 15k run);
+  partial r ≈ +0.46–0.52. Real but small, and not shown to be chunking-specific.
+
+**Reading.** δ_j carries input structure that a frequency count misses — mostly the utterance context
+a word arrives in (length, position, diversity). CLASSIC is one way to encode that, not demonstrably a
+better one than four summary statistics. This refines rather than overturns the RQ2 null: *frequency*
+adds nothing beyond δ_j, but δ_j is partly predictable from *how* words occur in the input.
+Caveats: features chosen after seeing the problem; no feature × class interactions; American input
+against CDI norms; same corpus for features and CLASSIC.
+
+**Side finding: the all-item δ_j file was misaligned (fixed; shipped results unaffected).**
+`fits/summaries/long_no_freq_slopes_psi.csv` was fit on the June bundle (`446820b`) and had no item
+column; the 2026-08-15 rebuild (exp. 42) renumbered `jj` and renamed items, so joined by `jj` it has
+cor ≈ 0 with production difficulty. `model/scripts/export_psi_aligned.R` now re-keys it by
+`item_definition` (681/681 matched; cor 0.984 with production) and writes an `item` column;
+`model/R/psi_anchor.R` gives the anchoring scripts (`add_io_anchor.R`, `prepare_io_pooled.R`,
+`prepare_io_dataset.R`) a name-keyed loader that stops on a mismatch. The shipped IO bundles were built
+before the rebuild and their anchors match the aligned file exactly (Fig 3 pooled/FMW2013); am2018 and
+seedlings use an older (May) δ_j vintage — self-consistent, but a re-anchoring decision is open.
+The clean-bundle `_2k` refits (exp. 45) hold a true current δ_j, but it is on Sherlock scratch and was
+not imported; the per-dataset `bayes_long` fits on clean data rank words like the June-aligned file
+(Spearman 0.99 Thal, 0.99 Marchman, 0.96 Smith), so the CLASSIC numbers should not move materially.
+Details and the remaining steps: `journal/notes/TODO_psi_681_refit.md` (`--refit` import, am2018/seedlings
+re-anchoring, Fig 4 rebuild, stale EN-I200/Norwegian psi copies).
+
+**Not done.** Sub-lexical/phonological structure as the source of the residual; child-level tests
+(can CLASSIC produce v2's efficiency/acceleration structure; CLASSIC at σ_r ≈ 0.4 vs v2's 4–7% input
+share); rerun on the imported refit δ_j.
+
+## 🟢 48. Ruler prior without double counting, and a marginalized model for γ_in mixing (2026-11-18/19)
+
+**Question.** Two leftovers from exp. 46. (i) The ruler-prior fit used a SEEDLingS-estimated
+ruler on a bundle that contains SEEDLingS. What is λ_d once the ruler only meets non-SEEDLingS
+children? (ii) γ_in (input→accel) fails the convergence bar (R̂ < 1.01, bulk ESS > 400) in every
+fit. Exp. 46 guessed the cause: the 194 children with no input measure each carry a latent d_i
+that couples to γ_in. Integrating those out should fix the mixing.
+
+**Setup.** `model/stan/log_irt_long_proc_bilingual_free_lambda_marg.stan`, driver
+`model/scripts/fit_free_lambda_marg.R MODE`. Same EN+count bundle as exp. 46 (I=413, 219 with
+input; rebuilt with the three `prepare_*` scripts). Two changes from the exp. 46 model:
+- **Unmeasured children's input integrated out.** For a child with no input record, d_i enters
+  ξ and κ only through (λ_d d_i, γ_in d_i). So the pair (ξ, κ) residual is bivariate normal with
+  Σ = diag(σ_α², σ_ζ²) + σ_r² v vᵀ, v = (λ_d, γ_in), drawn non-centred through its 2×2 Cholesky
+  factor. Measured children keep the explicit z_r. Same model up to the centring constraints
+  (log_r_dev now centred over measured children within study; e_ξ, e_κ centred over all).
+- **Optional SEEDLingS split** (`lambda_split_study`). In `lena_split` the 44 SEEDLingS children
+  (all measured) get their own λ_s ~ N(1, 2), and the ruler prior N(1.16, 0.22) is on λ_d for
+  the other studies only. So the ruler never meets the data it was estimated on.
+
+Modes run: `lena_split` and `fixed` (λ_d pinned at 1, for validation). rstan, 4 × 2000/1000,
+2 threads per chain, adapt_delta 0.95, both at once on 14 cores: 5.0 h and 7.9 h. 0 divergences
+in both.
+
+**Validation: `fixed` reproduces the exp. 46 pinned fit.**
+
+| | exp. 46 pinned | 48 `fixed` |
+|---|--:|--:|
+| δ / σ_ζ / σ_α / σ_r | 10.29 / 4.29 / 1.84 / 0.35 | 10.29 / 4.29 / 1.84 / 0.35 |
+| proc→eff | −0.74 [−1.02, −0.42] | −0.75 [−1.04, −0.46] |
+| input→eff | 0.35 [0.31, 0.39] | 0.35 [0.31, 0.39] |
+| input→accel | 0.72 [−0.02, 1.44] | 0.77 [0.03, 1.54] |
+
+**Result 1: removing the double counting changes nothing.**
+
+| | exp. 46 ruler (SEEDLingS in) | 48 `lena_split` |
+|---|--:|--:|
+| λ_d (prior N(1.16, 0.22)) | 0.99 [0.58, 1.37] | **0.98 [0.58, 1.38]** (bulk ess 1374, r̂ 1.001) |
+| λ_s (SEEDLingS, prior N(1, 2)) | — | 1.24 [−0.39, 2.87] (SD 0.83) |
+| input→eff, non-SEEDLingS | 0.34 [0.20, 0.48] | 0.34 [0.20, 0.49] |
+| input share of ξ var | 3.0% [1.0, 5.7] | 3.0% [1.0, 5.9] |
+| input→accel | 0.68 [−0.06, 1.44] | 0.70 [−0.06, 1.44] |
+
+- **Why nothing moves: the 44 SEEDLingS children say little about λ in this model.** λ_s comes
+  out with SD 0.83, against the ruler's 0.22. The ruler was estimated on far richer SEEDLingS
+  data (`comp_prod`: comprehension and production, 142 items). So the data counted twice in
+  exp. 46 were a small part of the likelihood. The exp. 46 worry was right in principle and
+  ~zero in size.
+- **What the interval now rests on is transport, not double counting.** [0.58, 1.38] is the
+  SEEDLingS ruler applied to the other five studies. Those studies' own data lean lower. Backing
+  the prior out of the posterior (normal approximation) gives a non-SEEDLingS likelihood of
+  about **−0.16 ± 0.56**, 2.2 SD below the ruler. Check: combining that with λ_s's likelihood
+  (≈ 1.29 ± 0.92) gives ≈ 0.27 ± 0.48, close to exp. 46's all-studies free fit (0.35 ± 0.43).
+  So the pieces are coherent, and there is mild tension between the ruler and the
+  non-SEEDLingS CDI data.
+
+**Result 2: integrating out the unmeasured input did not fix the mixing.**
+
+| bulk ESS (r̂) | exp. 46 ruler | 48 `lena_split` | exp. 46 pinned | 48 `fixed` |
+|---|--:|--:|--:|--:|
+| γ_in | 69 (1.095) | 170 (1.020) | 97 (1.017) | 114 (1.044) |
+| β_k0 | 167 (1.017) | 66 (1.067) | 120 (1.024) | 64 (1.052) |
+| β_xi | 259 (1.018) | 174 (1.024) | 149 (1.012) | 184 (1.014) |
+
+- γ_in improves a little in `lena_split`, but neither run passes, and β_k0 (proc→accel) gets
+  worse. In `fixed`, chain 2 adapted to a step size of 0.0033 (others 0.013) and hit treedepth
+  10 on every draw. That chain is the 7.9 h wall time and its γ_in sits high (2.58 vs 2.03–2.11).
+  Dropping it, γ_in reaches ess 144 / r̂ 1.008, and β_k0 stays at 59.
+- **So the exp. 46 diagnosis was wrong.** The unmeasured children's latent input is not what
+  holds γ_in back. The slow parameters are the acceleration and processing coefficients (β_k0,
+  β_xi, γ_in at ESS 60–180). Every other scalar mixes fine (λ_d, δ, σ's at 500–4000). The
+  scalars barely correlate with each other (|r| ≤ 0.29, except β_xi–σ_α 0.38). So the coupling is
+  likely with child-level latents: ζ_raw (σ_ζ = 4.3, wide κ spread) and the latent RT z_rt0
+  that β_k0 and β_xi multiply. Not tested.
+
+**Conclusions.**
+1. **The double-counting fix doesn't move λ_d.** The corrected ruler-prior result is
+   λ_d 0.98 [0.58, 1.38], input→eff 0.34 [0.20, 0.49], input share 3.0% [1.0, 5.9]. This is
+   usable as a "SEEDLingS-calibrated" sensitivity analysis next to λ = 1. Say that it
+   transports the SEEDLingS ruler, and that the other studies' data alone lean lower
+   (≈ −0.2 ± 0.6).
+2. **Exp. 46 conclusions 1–4 stand.** λ = 1 is consistent with the data, not estimated by
+   them. λ ≈ κ is ruled out. Fig. 4/5's narrow input intervals are the assumption.
+3. **Input→accel still isn't reportable.** 0.70 [−0.06, 1.44] (split) and 0.77 [0.03, 1.54]
+   (fixed). The interval sits on 0 and mixing is below the bar. Proc→accel (β_k0) is worse.
+   The draft's acceleration-pathway claims (input *and* processing → κ) both need a fix to this
+   geometry first.
+4. The marginalized model is exact (it reproduces the pinned fit), so it can stay as a variant.
+   It is not a mixing fix.
+
+**Next.** (i) Find the slow direction. Rerun with z_rt0 / ζ_raw saved, and check β_k0's draws
+against them and against the energy/step-size trace. (ii) Candidate fixes: centred κ residuals
+for well-observed children, or a QR / standardized rt0 in κ. (iii) Fallback: longer chains.
+Reaching ESS 400 on β_k0 needs ~6× the draws (≈ 30 h locally, or Sherlock). → Exp. 49: centring the child traits fixes it.
+Fits: `fits/free_lambda_marg/fit_{lena_split,fixed}.rds` (gitignored), summaries
+`fits/summaries/free_lambda_marg_{lena_split,fixed}.csv`.
+
+## 🟢 49. Centred child traits fix the γ_in / β_k0 / β_xi mixing (2026-11-19)
+
+**Question.** Exp. 48 showed that integrating out unmeasured input does not fix the slow
+acceleration and processing coefficients (bulk ESS 60–180). Where is the slow direction, and
+does a reparameterization remove it?
+
+**Hypothesis.** Most children have 2+ CDI admins and ~2000 item responses, so the data pin each
+child's (ξ_i, κ_i) much more tightly than σ_α / σ_ζ. In the non-centred model, κ_i = 1 + δ +
+γ_in d_i + β_k0 rt0_i + σ_ζ ζ_raw_i. With κ_i fixed by data, a move in β_k0 (or γ_in, β_xi)
+needs a coordinated, opposite move in ~400 ζ_raw_i. That is a narrow ridge: small step size,
+long trajectories, slow drift. Non-centring is the right choice for weakly identified groups,
+and the wrong one here.
+
+**Setup.** Two fits on the exp. 48 bundle, λ_d pinned at 1 (`fixed`), 4 × 2000/1000, 2 threads
+per chain, both at once. Driver `model/scripts/fit_free_lambda_marg.R` with `SAVE_LATENT=1`.
+- **A (diagnostic):** the exp. 48 non-centred model (`MODEL=marg`), seed 2, saving ξ, κ, rt0,
+  ζ_raw.
+- **B (candidate fix):** `log_irt_long_proc_bilingual_free_lambda_cent.stan` (`MODEL=cent`).
+  ξ_raw_i and κ_raw_i are parameters with the structural regression as their prior mean. The
+  same sum-to-zero constraints hold (mean ξ = μ_r, mean κ = 1 + δ). rt0 is also integrated out
+  for the 63 children with no LWL data. Unmeasured input stays integrated out as in exp. 48.
+
+**Result.**
+
+| | A: non-centred | B: centred |
+|---|--:|--:|
+| γ_in bulk / tail ESS (r̂) | 208 / 426 (1.014) | **2165 / 2828 (1.003)** |
+| β_k0 | 128 / 255 (1.021) | **1931 / 2558 (1.002)** |
+| β_xi | 156 / 353 (1.019) | **1455 / 2090 (1.001)** |
+| σ_ζ / σ_α | 517 / 416 | 2811 / 2176 |
+| step size | 0.009–0.014 | 0.025–0.029 |
+| mean leapfrogs per draw | 317–625 | 127 (all chains) |
+| draws at max treedepth | 148 (147 in one chain) | 0 |
+| wall time | 6.4 h | **2.65 h** |
+
+0 divergences in both. B passes the bar (R̂ < 1.01, bulk ESS > 400) on every reported scalar.
+Its child traits have min bulk ESS 1695 and max r̂ 1.008.
+
+**Diagnosis confirmed.**
+- **The data pin the child traits tightly.** Posterior SD(κ_i)/σ_ζ has median 0.13 (IQR
+  0.10–0.23); SD(ξ_i)/σ_α has median 0.05. The exception is the 34 single-admin children
+  (ratio ≈ 0.97).
+- **In A the child traits mix fine; only the coefficients are slow.** κ_i has bulk ESS 3000+
+  and a median lag-10 autocorrelation of 0. β_k0 has lag-1 / lag-10 autocorrelation of 0.94 /
+  0.71.
+- **The slow direction is the coordinated move.** Across draws, β_k0 correlates −0.61 with the
+  slope of ζ_raw on rt0. Every move in β_k0 is offset by a shift in the raw residuals that
+  keeps κ_i in place.
+- **The stuck chain recurs with a fresh seed.** One chain of A adapted to step size 0.009 and
+  hit treedepth 10 on 147 draws (exp. 48's `fixed` had the same at 0.0033). Same geometry.
+
+**Estimates (B, λ = 1) reproduce the pinned fit, now converged.**
+
+| | exp. 46/48 pinned | 49 B centred |
+|---|--:|--:|
+| δ / σ_ζ / σ_α / σ_r | 10.29 / 4.29 / 1.84 / 0.35 | 10.29 / 4.30 / 1.84 / 0.35 |
+| input→eff | 0.35 [0.31, 0.39] | 0.35 [0.31, 0.40] |
+| proc→eff | −0.75 [−1.04, −0.46] | −0.75 [−1.04, −0.47] |
+| **input→accel** | 0.77 [0.03, 1.54] (ess 115) | **0.72 [0.00, 1.46]** (ess 2020) |
+| **proc→accel** | −0.39 [−1.01, 0.35] (ess 62) | **−0.40 [−1.03, 0.25]** (ess 1934) |
+| proc share of ξ var | 14.3% | 14.3% [5.5, 24.9] |
+
+**Conclusions.**
+1. **Use the centred model for this family.** It is the same model, mixes 10–15× better on the
+   coefficients and runs 2.4× faster. The non-centred form was wrong for children this
+   well-measured.
+2. **Input→accel is now a converged estimate,** and at λ = 1 it sits right on the edge of 0:
+   0.72 [0.00, 1.46], P(> 0) ≈ 0.975. The draft's "input predicts acceleration" is borderline,
+   not a clear effect. **Proc→accel is not distinguishable from 0:** −0.40 [−1.03, 0.25].
+   (P(< 0) = 0.89.) Proc→eff (−0.75) is the robust processing effect.
+3. B changed two things at once: centring, and integrating out rt0 for 63 children. The
+   diagnosis (β_k0 vs ζ_raw at −0.61; tightly pinned κ_i) points at centring. The rt0 change
+   touches 63 children and was not tested separately.
+
+**Next.** Rerun `free` and `lena_split` with `MODEL=cent`. That gives a converged free λ_d and a
+converged input→accel without the λ = 1 assumption (exp. 46 had γ_in at ess 115 there).
+Fits: `fits/free_lambda_marg/fit_fixed{_latent,_cent_latent}.rds` (gitignored), summaries
+`fits/summaries/free_lambda_marg_fixed{_latent,_cent_latent}.csv`.
+
+## 🟢 50. Free and SEEDLingS-split λ on the centred model — all three λ settings converged (2026-11-19)
+
+**Question.** Exp. 49 fixed the mixing with λ_d pinned at 1. Do the exp. 46 free-λ fit and the
+exp. 48 split ruler-prior fit hold up once they converge? And how does input→accel look when it
+does not lean on λ = 1?
+
+**Setup.** `MODEL=cent` (exp. 49) with `free` (λ_d ~ N(1, 2)) and `lena_split` (λ_d ~ N(1.16,
+0.22) for non-SEEDLingS children, λ_s ~ N(1, 2) for SEEDLingS). Same bundle, 4 × 2000/1000,
+2 threads per chain, both at once: 2.0 h each. 0 divergences, 0 draws at max treedepth,
+127 leapfrogs per draw, step size 0.026–0.031. Every reported scalar has R̂ ≤ 1.007 and bulk
+ESS ≥ 670 (σ_r lowest).
+
+**Result (centred model; exp. 49 for the pinned column).**
+
+| | λ_d = 1 (exp. 49) | λ_d free | λ_d ruler, SEEDLingS split |
+|---|--:|--:|--:|
+| λ_d | 1 | **0.37 [−0.51, 1.22]** (ess 3607) | 0.99 [0.58, 1.40] (ess 4977) |
+| λ_s (SEEDLingS) | — | — | 1.21 [−0.44, 2.89] |
+| input→eff | 0.35 [0.31, 0.40] | 0.13 [−0.18, 0.43] | 0.35 [0.20, 0.49] |
+| input share of ξ var | 3.0% [2.3, 4.0] | 1.0% [0.0, 4.5] | 3.1% [1.0, 5.9] |
+| **input→accel** | 0.72 [0.00, 1.46] | **0.86 [0.05, 1.62]** | 0.73 [−0.02, 1.48] |
+| P(γ_in > 0) | 0.975 | 0.981 | 0.971 |
+| proc→eff | −0.75 [−1.04, −0.47] | −0.78 [−1.06, −0.50] | −0.75 [−1.01, −0.47] |
+| proc→accel | −0.40 [−1.03, 0.25] | −0.39 [−1.02, 0.24] | −0.39 [−1.02, 0.26] |
+| P(β_k0 < 0) | 0.89 | 0.89 | 0.88 |
+| γ_in / β_k0 bulk ESS | 2165 / 1931 | 2735 / 2336 | 2437 / 1687 |
+| δ / σ_ζ / σ_α / σ_r | 10.29 / 4.30 / 1.84 / 0.35 | 10.29 / 4.26 / 1.84 / 0.35 | 10.29 / 4.30 / 1.84 / 0.35 |
+
+- **The non-centred estimates were right; only their precision claims were shaky.** Free λ_d
+  0.37 ± 0.44 vs exp. 46's 0.35 ± 0.43 (ess 212 → 3607). P(λ_d < 1) = 0.92, P(λ_d > 0) = 0.81,
+  chain means 0.36–0.39. Split λ_d 0.99 ± 0.21 vs exp. 48's 0.98 ± 0.21. So exp. 46/48's λ
+  conclusions now rest on converged fits: λ = 1 is consistent with the data, not estimated by
+  them; λ ≈ κ is ruled out (λ = 11 is > 20 posterior SDs away); the ruler-prior interval is the
+  transported SEEDLingS ruler.
+- **Input→accel does not depend on λ.** 0.72–0.86 across the three settings, P(> 0) 0.97–0.98,
+  lower bounds −0.02 to 0.05. corr(λ_d, γ_in) = −0.23 (free), −0.14 (split). With λ free,
+  input→accel's interval is wider than exp. 46's poorly mixed [0.19, 1.53]: that interval was
+  too narrow. The interval for the slope itself (γ_in, κ units per log-unit of input) is wide:
+  2.4 [0.1, 4.5] (free).
+- **Proc→accel is −0.39 in every setting with P(< 0) ≈ 0.88.** Not distinguishable from 0.
+  Proc→eff (−0.75 to −0.78) is the robust processing effect and is also λ-independent.
+
+**Conclusions (supersede exp. 46/48's input→accel and proc→accel notes).**
+1. **All three λ settings now meet the convergence bar,** so the λ question and the
+   acceleration pathway are separate: one doesn't drive the other.
+2. **Input→acceleration is a consistent but borderline positive effect.** About 0.7–0.9 units
+   of κ per SD of input (σ_ζ ≈ 4.3), with the 95% interval touching 0 in two of three settings. Report it
+   as a lean (P ≈ 0.97–0.98), not a finding. Note that it holds whether or not λ = 1.
+3. **Processing→acceleration is not supported** (P ≈ 0.88). Processing acts on efficiency.
+4. **λ:** report λ = 1 as an assumption. Give the free (0.37 [−0.51, 1.22]) and SEEDLingS-split
+   ruler (0.99 [0.58, 1.40]) fits beside it. The free fit's input→eff interval [−0.18, 0.43]
+   is what the CDI data alone say.
+5. **Method:** use the centred model (`MODEL=cent`) for this model family; the non-centred
+   fits' point estimates hold, but their ESS (60–200) does not support reporting intervals.
+
+**Next.** Refit the paper's three Fig 4 arms (joint / io-only / proc-only) centred: exp. 51.
+
+Fits: `fits/free_lambda_marg/fit_{free,lena_split}_cent.rds` (gitignored), summaries
+`fits/summaries/free_lambda_marg_{free,lena_split}_cent.csv`.
+
+## 🟢 51. The paper's three Fig 4 arms, centred — Fig 4 holds; the separate models move slightly (2026-11-20)
+
+**Question.** Fig 4 B compares the joint io+proc model against two separate models (io-only,
+proc-only). Those three fits are non-centred, the parameterization exp. 49 showed mixes badly
+for the acceleration coefficients. Do the published numbers survive a converged refit?
+
+**Setup.** One file, `log_irt_long_proc_bilingual_free_lambda_cent.stan`, with data switches
+`use_input` / `use_proc` (3ee3051). Arms: joint (1/1) ↔ `joint_io_proc_lean_d2_enct`;
+io-only (1/0) ↔ `_io_d0_enct` (`log_irt_long_io_count.stan`); proc-only (0/1) ↔ `_proc_d2_enct`
+(`log_irt_long_proc_count.stan`). A switched-off channel is absent, not integrated out. λ_d = 1
+(mode `fixed`), priors as `fit_joint_io_proc_lean.R` rung 2, τ = 1. rstan, 4 × 2000/1000,
+1 thread per chain, three arms at once: 3.9 h (joint), 4.6 h (io), 3.9 h (proc).
+All three arms: 0 divergences, 0 draws at max treedepth, max R̂ 1.004, min bulk ESS 831
+(joint σ_r), 1107 (io), 1562 (proc).
+
+**Result.** Faster processing is sign-flipped to positive, as in the figure. Published = values
+in the committed `paper/cache/fig_io_imputed_proc.rds`.
+
+| | Joint, published | Joint, centred | Separate, published | Separate, centred |
+|---|--:|--:|--:|--:|
+| Input → efficiency | 0.35 [0.31, 0.40] | 0.35 [0.31, 0.40] | 0.35 [0.31, 0.40] | 0.35 [0.31, 0.40] |
+| Processing → efficiency | 0.76 [0.46, 1.04] | 0.75 [0.46, 1.02] | 0.82 [0.53, 1.09] | 0.80 [0.52, 1.07] |
+| Input → acceleration | 0.73 [0.02, 1.42] | 0.73 [−0.00, 1.47] | 0.76 [−0.11, 1.55] | **0.84 [0.12, 1.54]** |
+| Processing → acceleration | 0.38 [−0.22, 0.99] | 0.40 [−0.25, 1.06] | 0.50 [−0.21, 1.07] | 0.52 [−0.10, 1.15] |
+
+- P(input → accel > 0): 0.975 joint, 0.990 io-only. P(processing → accel > 0): 0.884 joint,
+  0.946 proc-only. Processing → efficiency > 0 in every draw of both arms.
+- Schematic inputs match the published ones: κ_pop = 1 + δ = 11.29 (11.3), σ_ξ 2.02 (2.02),
+  σ_κ 4.40 (4.4).
+- **Joint:** every published mean is reproduced to ±0.02. The acceleration intervals widen by
+  0.05–0.07 and input → accel's lower bound moves from 0.02 to −0.003. That matches the joint
+  λ = 1 fit in exp. 49 (0.72 [0.00, 1.46]).
+- **io-only:** input → accel rises 0.08 and its interval narrows, so it now excludes 0
+  ([0.12, 1.54] vs [−0.11, 1.55]). The published io-only summary is on Sherlock, so its ESS
+  can't be checked here; the shift is within what exp. 49's poorly mixed non-centred fits
+  showed (bulk ESS 128–208 for γ_in, β_k0, β_xi).
+- **Joint vs separate:** each acceleration effect is ~0.1 smaller in the joint model (input
+  0.73 vs 0.84; processing 0.40 vs 0.52), as in the published figure. The efficiency
+  effects barely move. Each separate arm lets its one predictor absorb some of what the
+  other explains; the factorization story in Fig 4 is unchanged.
+- **Exp. 49 caveat 3, partly answered:** the io-only arm has no processing channel and so no
+  rt0 to integrate out. Centring alone gives it γ_in bulk ESS 3099 and no treedepth hits.
+  There is no local non-centred io-only rstan fit to compare against, so this shows centring
+  alone suffices, not that rt0 marginalization had no effect in the joint model.
+
+**Conclusions.**
+1. **Fig 4 B's joint arm needs no substantive change.** Swap in the centred numbers; the only
+   visible differences are slightly wider acceleration intervals.
+2. **Input → acceleration stays borderline in the joint model** (P 0.975, lower bound ≈ 0) and is
+   clearer in the io-only model (P 0.99). The text should lead with the joint estimate.
+3. **Processing → acceleration is not supported** in either arm (P 0.88 joint, 0.95 proc-only).
+   Processing → efficiency is robust.
+4. The rebuild can't run locally: `paper/build_fig_io_cache.R` also needs panel A's six
+   imputed `_2k` anchor summaries, which are on Sherlock.
+
+**Next.** Point `build_fig_io_cache.R` at the `_cent` arm summaries (a tag-suffix option) and
+rebuild the cache where the panel A anchors exist. Then draft the Fig 4 / acceleration text
+changes for Mike.
+
+Fits: `fits/free_lambda_marg/fit_fixed{,_io,_proc}_cent.rds`; paper-format exports
+`fits/summaries/joint_io_proc_lean{,_io,_proc}_d{2,0,2}_enct_cent.{summary,draws}.rds` (all
+gitignored); summaries `fits/summaries/free_lambda_marg_fixed{,_io,_proc}_cent.csv`.
